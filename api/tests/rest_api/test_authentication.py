@@ -124,8 +124,13 @@ class ReadKeyParsingTest(APIKeyTestCase):
             with self.assertLogs("api.rest_api.authentication", "ERROR") as logs:
                 self.assertEqual(self._get(short), 403)
             self.assertEqual(self._get(READ_KEY), 200)
-        self.assertIn("laptop", "".join(logs.output))
+        self.assertIn("entry 1", "".join(logs.output))
         self.assertNotIn(short, "".join(logs.output))
+
+    def test_reversed_entry_is_refused_and_never_logged(self):
+        with self.assertLogs("api.rest_api.authentication", "ERROR") as logs:
+            self.assertEqual(parse_read_keys(f"{READ_KEY}:laptop"), ())
+        self.assertNotIn(READ_KEY, "".join(logs.output))
 
     def test_entry_without_a_name_is_refused_and_never_logged(self):
         with self.assertLogs("api.rest_api.authentication", "ERROR") as logs:

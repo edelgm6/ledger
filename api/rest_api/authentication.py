@@ -36,7 +36,8 @@ def parse_read_keys(raw: str) -> Tuple[Tuple[str, str], ...]:
 
     Unusable entries are skipped rather than raised, so a typo in the setting
     disables one key instead of taking the app down. Log messages never include
-    the key. Cached so each problem is logged once per process, not per request.
+    any part of an entry, not even the name: if someone writes the pair backwards,
+    the "name" is the key. Cached so each problem is logged once per process, not per request.
     """
     keys = []
     for position, entry in enumerate(raw.split(","), start=1):
@@ -45,14 +46,13 @@ def parse_read_keys(raw: str) -> Tuple[Tuple[str, str], ...]:
         name, separator, key = entry.partition(":")
         name, key = name.strip(), key.strip()
         if not separator or not name:
-            # Without a name the text could itself be a key, so don't echo it.
             logger.error(
                 "LEDGER_READ_API_KEYS entry %d ignored: expected name:key.", position
             )
         elif len(key) < MIN_READ_KEY_LENGTH:
             logger.error(
-                "LEDGER_READ_API_KEYS key '%s' ignored: shorter than %d characters.",
-                name,
+                "LEDGER_READ_API_KEYS entry %d ignored: key shorter than %d characters.",
+                position,
                 MIN_READ_KEY_LENGTH,
             )
         else:
