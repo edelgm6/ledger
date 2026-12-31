@@ -6,7 +6,8 @@ Talks directly to the same read-only Ledger reporting API the `ledger` MCP
 server wraps (`/api/v1/reports/*` + the account/entity lists), so no payload
 ever round-trips through the agent's context. Read-only by construction: only
 GETs the reporting endpoints, never writes. Reads LEDGER_API_BASE_URL /
-LEDGER_API_KEY from the environment or mcp_server/.env and never prints them.
+LEDGER_API_KEY from the environment, mcp_server/.env or ~/.config/ledger/mcp.env
+and never prints them.
 
 Usage:
     python3 fetch.py                      # trailing 12 full months, top accounts drilled
@@ -24,28 +25,36 @@ REPO_ROOT = os.path.abspath(os.path.join(SKILL_DIR, "..", "..", ".."))
 TEMPLATE  = os.path.join(SKILL_DIR, "template.html")
 CHARTJS   = os.path.join(SKILL_DIR, "vendor", "chart.umd.min.js")
 OUT       = os.path.join(REPO_ROOT, "dashboards", "dashboard.html")
-ENV_FILE  = os.path.join(REPO_ROOT, "mcp_server", ".env")
+ENV_FILES = (
+    os.path.join(REPO_ROOT, "mcp_server", ".env"),
+    os.path.join(os.path.expanduser("~"), ".config", "ledger", "mcp.env"),
+)
 
 
-def load_env():
-    base = os.environ.get("LEDGER_API_BASE_URL", "")
-    key  = os.environ.get("LEDGER_API_KEY", "")
-    if (not base or not key) and os.path.exists(ENV_FILE):
-        with open(ENV_FILE) as f:
+def read_env_file(path):
+    values = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
+                if line.startswith("export "):
+                    line = line[len("export "):]
                 if not line or line.startswith("#") or "=" not in line:
                     continue
                 k, v = line.split("=", 1)
-                v = v.strip().strip('"').strip("'")
-                if k.strip() == "LEDGER_API_BASE_URL" and not base:
-                    base = v
-                elif k.strip() == "LEDGER_API_KEY" and not key:
-                    key = v
-    if not base or not key:
-        sys.exit("LEDGER_API_BASE_URL / LEDGER_API_KEY not set (env or "
-                 "mcp_server/.env). See mcp_server/README.md.")
-    return base.rstrip("/"), key
+                values[k.strip()] = v.strip().strip("\"'")
+    return values
+
+
+def load_env():
+    # Both values must come from one source (same rule as mcp_server/server.py),
+    # so a key is never sent to a host named by a different file.
+    for source in (os.environ, *map(read_env_file, ENV_FILES)):
+        base, key = source.get("LEDGER_API_BASE_URL"), source.get("LEDGER_API_KEY")
+        if base and key:
+            return base.rstrip("/"), key
+    sys.exit("LEDGER_API_BASE_URL / LEDGER_API_KEY not set (env, mcp_server/.env "
+             "or ~/.config/ledger/mcp.env). See mcp_server/README.md.")
 
 
 BASE, KEY = load_env()

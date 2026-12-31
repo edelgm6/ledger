@@ -23,3 +23,6 @@ jobs:
 
       - name: Run tests
         run: uv run python manage.py test --exclude-tag=e2e --verbosity=2
+
+      - name: Check the MCP server starts
+        run: uv run --script mcp_server/check_server.py

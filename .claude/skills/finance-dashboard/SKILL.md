@@ -23,7 +23,7 @@ take many minutes; only fall back to it if the script genuinely can't run.
 - **Read-only.** Only GET the reporting endpoints (`/api/v1/reports/*` + the account/entity
   lists) — via `fetch.py` or the `mcp__ledger__*` tools. Never write to the DB or app.
 - **Don't print the API key or the raw prod host** in your replies. `fetch.py` reads them from
-  the environment / `mcp_server/.env` and never echoes them — keep it that way.
+  the environment / `mcp_server/.env` / `~/.config/ledger/mcp.env` and never echoes them — keep it that way.
 
 ## Fast path — run the script
 
@@ -34,8 +34,8 @@ python3 .claude/skills/finance-dashboard/fetch.py --from 2025-01-01 --to 2025-12
 python3 .claude/skills/finance-dashboard/fetch.py --top 20   # drill the 20 largest accounts (default 12)
 ```
 
-It is stdlib-only (no install), reads `LEDGER_API_BASE_URL` / `LEDGER_API_KEY` from the env or
-`mcp_server/.env`, and:
+It is stdlib-only (no install), reads `LEDGER_API_BASE_URL` / `LEDGER_API_KEY` from the env, `mcp_server/.env`
+or `~/.config/ledger/mcp.env`, and:
 
 1. Picks the window (default: **trailing 12 full months** — `to_date` = last day of last full
    month, `from_date` = first day of the month 11 months earlier). Override with `--from/--to`.
