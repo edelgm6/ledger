@@ -1,5 +1,10 @@
 from django.urls import path
 
+from api.rest_api.data_views import (
+    DataAggregateView,
+    DataDescribeView,
+    DataQueryView,
+)
 from api.rest_api.report_views import (
     AccountDetailReportView,
     BalanceSheetReportView,
@@ -46,5 +51,13 @@ urlpatterns = [
         "reports/entity-detail/",
         EntityDetailReportView.as_view(),
         name="reports-entity-detail",
+    ),
+    # Read-only access to every allowlisted table.
+    path("data/", DataDescribeView.as_view(), name="data-describe"),
+    path("data/<str:resource>/", DataQueryView.as_view(), name="data-query"),
+    path(
+        "data/<str:resource>/aggregate/",
+        DataAggregateView.as_view(),
+        name="data-aggregate",
     ),
 ]
