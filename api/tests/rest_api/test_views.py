@@ -5,7 +5,11 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from api.models import Account, Entity, JournalEntry, JournalEntryItem, Transaction
-from api.tests.testing_factories import AccountFactory, TransactionFactory
+from api.tests.testing_factories import (
+    AccountFactory,
+    JournalEntryFactory,
+    TransactionFactory,
+)
 
 
 API_KEY = "test-api-key-12345"
@@ -67,6 +71,49 @@ class TransactionListViewTest(TestCase):
         response = self.client.get("/api/v1/transactions/?linked=false")
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(response.data["transactions"][0]["id"], t1.id)
+
+    def test_filter_by_dates_and_description(self):
+        for day, text in ((1, "Corner Shop"), (15, "corner cafe"), (28, "Rent")):
+            TransactionFactory(
+                account=self.account, date=f"2025-03-{day:02d}", description=text
+            )
+        cases = (
+            ("from_date=2025-03-15", 2),
+            ("to_date=2025-03-15", 2),
+            ("from_date=2025-03-02&to_date=2025-03-20", 1),
+            ("description=CORNER", 2),
+        )
+        for query, expected in cases:
+            with self.subTest(query=query):
+                response = self.client.get(f"/api/v1/transactions/?{query}")
+                self.assertEqual(response.data["count"], expected)
+
+    def test_paging_is_opt_in(self):
+        for _ in range(3):
+            TransactionFactory(account=self.account)
+        everything = self.client.get("/api/v1/transactions/").data
+        self.assertEqual(set(everything), {"count", "transactions"})
+        self.assertEqual(len(everything["transactions"]), 3)
+
+        page = self.client.get("/api/v1/transactions/?limit=2").data
+        self.assertEqual((page["count"], page["has_more"]), (3, True))
+        self.assertEqual(len(page["transactions"]), 2)
+        last = self.client.get("/api/v1/transactions/?limit=2&offset=2").data
+        self.assertFalse(last["has_more"])
+        self.assertEqual(len(last["transactions"]), 1)
+
+    def test_invalid_paging_and_dates_return_400(self):
+        for query in ("limit=0", "limit=1001", "limit=x", "offset=-1", "from_date=x"):
+            with self.subTest(query=query):
+                response = self.client.get(f"/api/v1/transactions/?{query}")
+                self.assertEqual(response.status_code, 400)
+
+    def test_query_count_does_not_grow_with_rows(self):
+        for _ in range(3):
+            JournalEntryFactory(transaction=TransactionFactory(account=self.account))
+            TransactionFactory(account=self.account)
+        with self.assertNumQueries(1):
+            self.client.get("/api/v1/transactions/")
 
     def test_unauthenticated_returns_403(self):
         client = APIClient()

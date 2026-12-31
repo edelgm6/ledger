@@ -123,6 +123,18 @@ class ReportEndpointsTest(TestCase):
         self.assertIn("asset", response.data["summary"])
         self.assertIn("metrics", response.data)
 
+    def test_balance_rows_link_to_their_account(self):
+        summary = self._get("/api/v1/reports/balance-sheet/").data["summary"]
+        ids = {
+            balance["account"]: balance["account_id"]
+            for account_type in summary.values()
+            for sub_type in account_type["sub_types"]
+            for balance in sub_type["balances"]
+        }
+        self.assertEqual(ids["Checking"], self.cash.pk)
+        # Synthetic rows have no stored account.
+        self.assertIsNone(ids["9000-Net Retained Earnings"])
+
     def test_cash_flow(self):
         response = self._get("/api/v1/reports/cash-flow/")
         self.assertEqual(response.status_code, 200)
