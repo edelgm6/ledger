@@ -41,13 +41,16 @@ def _parse_date(value: Optional[str], field: str) -> Optional[date]:
         )
 
 
+def parse_date_param(request, field: str) -> Optional[date]:
+    """Parse one optional YYYY-MM-DD query param by name."""
+    return _parse_date(request.query_params.get(field), field)
+
+
 def _date_range(request) -> Tuple[date, date]:
     """Resolve ``from_date``/``to_date`` params, defaulting to last month."""
     default_from, default_to = utils.get_default_statement_date_range()
-    from_param = request.query_params.get("from_date")
-    to_param = request.query_params.get("to_date")
-    from_date = _parse_date(from_param, "from_date") or default_from
-    to_date = _parse_date(to_param, "to_date") or default_to
+    from_date = parse_date_param(request, "from_date") or default_from
+    to_date = parse_date_param(request, "to_date") or default_to
     return from_date, to_date
 
 

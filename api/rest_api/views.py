@@ -1,12 +1,15 @@
 import logging
 
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 logger = logging.getLogger(__name__)
 
 from api.models import Account, Entity, Transaction
+from api.rest_api.data_views import int_param
+from api.rest_api.report_views import parse_date_param
 from api.rest_api.serializers import (
     AccountSerializer,
     BulkJournalEntryInputSerializer,
@@ -14,6 +17,7 @@ from api.rest_api.serializers import (
     JournalEntryInputSerializer,
     TransactionSerializer,
 )
+from api.services.data_query_services import DEFAULT_LIMIT, MAX_LIMIT
 from api.services.rest_api_services import (
     bulk_create_journal_entries,
     create_journal_entry_from_api,
@@ -25,8 +29,8 @@ class TransactionListView(APIView):
 
     def get(self, request):
         queryset = Transaction.objects.select_related(
-            "account", "suggested_account", "suggested_entity"
-        ).order_by("-date")
+            "account", "suggested_account", "suggested_entity", "journal_entry"
+        ).order_by("-date", "-pk")
 
         # Filter by is_closed
         is_closed = request.query_params.get("is_closed")
@@ -49,10 +53,34 @@ class TransactionListView(APIView):
             has_linked = linked.lower() == "true"
             queryset = queryset.filter(linked_transaction__isnull=not has_linked)
 
-        serializer = TransactionSerializer(queryset, many=True)
-        return Response(
-            {"count": len(serializer.data), "transactions": serializer.data}
-        )
+        from_date = parse_date_param(request, "from_date")
+        if from_date:
+            queryset = queryset.filter(date__gte=from_date)
+        to_date = parse_date_param(request, "to_date")
+        if to_date:
+            queryset = queryset.filter(date__lte=to_date)
+
+        description = request.query_params.get("description")
+        if description:
+            queryset = queryset.filter(description__icontains=description)
+
+        # Paging is opt-in: without either parameter the full list is returned,
+        # as before. count is always the total number of matches.
+        payload = {}
+        if "limit" in request.query_params or "offset" in request.query_params:
+            limit = int_param(request, "limit", DEFAULT_LIMIT)
+            offset = int_param(request, "offset", 0)
+            if not 1 <= limit <= MAX_LIMIT or offset < 0:
+                raise ValidationError(
+                    {"error": f"limit must be 1 to {MAX_LIMIT} and offset 0 or more."}
+                )
+            count = queryset.count()
+            queryset = queryset[offset : offset + limit]
+            payload = {"count": count, "has_more": offset + limit < count}
+
+        transactions = TransactionSerializer(queryset, many=True).data
+        payload.setdefault("count", len(transactions))
+        return Response({**payload, "transactions": transactions})
 
 
 class AccountListView(APIView):

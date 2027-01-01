@@ -4,10 +4,9 @@ A read-only [MCP](https://modelcontextprotocol.io) server that gives an agent
 (Claude Cowork / Claude Code) native tools for querying your Ledger accounting
 data — answering spending questions, building dashboards, and writing summaries.
 
-It's a thin HTTP client over the Ledger reporting API (`/api/v1/reports/*`). It
-**never touches the database** and only calls GET/reporting endpoints, so it is
-read-only by construction and needs no database credentials — just the API base
-URL and the shared API key.
+It runs on your own computer and is a thin HTTP client over the deployed Ledger
+API (`/api/v1/`). It only sends GET requests, never touches the database, and
+needs no database credentials: just the API's address and a read-only key.
 
 ## Tools
 
@@ -20,42 +19,76 @@ URL and the shared API key.
 | `get_trend(from_date, to_date)` | Month-by-month balances (time series for charts) |
 | `account_detail(account_id, from_date, to_date)` | Signed line items for one account |
 | `entity_detail(sub_type, entity_id, from_date, to_date)` | Signed line items for one entity section |
-| `list_transactions(account, type, is_closed)` | Raw transactions |
+| `list_transactions(account, type, is_closed, from_date, to_date, description, limit, offset)` | Raw transactions, newest first |
 | `list_accounts(type, is_closed)` | Chart of accounts (with ids) |
 | `list_entities(is_closed)` | Entities/payees (with ids) |
+| `describe_data()` | Every readable table, with its fields, types and relations |
+| `query_data(resource, filters, fields, order_by, limit, offset)` | Rows from any table |
+| `aggregate_data(resource, metrics, group_by, filters, ...)` | Counts, sums and averages for any table |
 
-Dates are `YYYY-MM-DD`. Omit them to default to the last full calendar month.
+Dates are `YYYY-MM-DD`. The report tools default to the last full calendar month.
 
-## Configuration
+Some fields are never returned: document links, utility account numbers, and
+bill email subjects, text and error messages. The list is in
+`api/rest_api/data_registry.py`, along with everything that is readable.
 
-Two environment variables:
+## Set up a computer
 
-- `LEDGER_API_BASE_URL` — your deployed Ledger API root, e.g.
-  `https://<your-app-host>/api/v1` (use `http://127.0.0.1:8000/api/v1` to point
-  at a local dev server)
-- `LEDGER_API_KEY` — the same value set as `LEDGER_API_KEY` on the server
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and
+   clone this repo.
 
-### Register with Claude Code / Cowork
+2. Create a key for this computer. The server ignores read keys shorter than 32
+   characters; this makes a 43-character one:
 
-Add to your MCP config (e.g. `.mcp.json` or the Claude Code MCP settings):
+   ```bash
+   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
 
-```json
-{
-  "mcpServers": {
-    "ledger": {
-      "command": "uv",
-      "args": [
-        "run", "--with", "mcp[cli]", "--with", "httpx",
-        "python", "mcp_server/server.py"
-      ],
-      "env": {
-        "LEDGER_API_BASE_URL": "https://<your-app-host>/api/v1",
-        "LEDGER_API_KEY": "your-api-key-here"
-      }
-    }
-  }
-}
-```
+3. Add the key to `LEDGER_READ_API_KEYS` on the server, as `name:key` pairs
+   separated by commas. Setting it replaces the whole value, so keep the pairs
+   already there. On Heroku, edit it under **Settings → Config Vars**, which also
+   keeps the key out of your shell history:
+
+   ```
+   laptop:<key>,desktop:<another key>
+   ```
+
+4. Create `~/.config/ledger/mcp.env` on this computer. It lives outside the repo,
+   so it can't be committed, and works for every checkout and worktree:
+
+   ```
+   LEDGER_API_BASE_URL=https://<your-app-host>/api/v1
+   LEDGER_API_KEY=<key>
+   ```
+
+   Then make it readable only by you:
+
+   ```bash
+   chmod 600 ~/.config/ledger/mcp.env
+   ```
+
+5. Download the packages, so Claude Code's first start doesn't time out:
+
+   ```bash
+   uv sync --script mcp_server/server.py
+   ```
+
+6. Open the repo in Claude Code and approve the `ledger` server from
+   `.mcp.json`.
+
+Environment variables or `mcp_server/.env` also work, and take priority in that
+order. The address and key must both come from the same place.
+
+## Keys and access
+
+- **The repo is public; the key is what grants access.** Anyone holding a key can
+  read all the financial data these tools return.
+- **To revoke a key**, remove its `name:key` pair from `LEDGER_READ_API_KEYS`.
+  The other keys keep working.
+- Read keys can't write. `LEDGER_API_KEY` on the server can create journal
+  entries, so don't put that one on your computers.
+- After 10 invalid keys in 15 minutes, an address is refused (HTTP 429) until the
+  window ends. Counts are kept per server process.
 
 ## Example prompts
 
@@ -70,14 +103,21 @@ Cowork calls these tools, then writes standalone artifacts (e.g.
 `dashboard.html`, `summary.md`) from the returned JSON — no changes to the
 Ledger app are needed.
 
-## Local smoke test
+## Development
+
+Check that the server starts and lists its tools (CI runs this too; it needs no
+key):
 
 ```bash
-# Point at a locally running dev server (uv run python manage.py runserver),
-# with LEDGER_API_KEY set the same in both places.
-LEDGER_API_BASE_URL=http://127.0.0.1:8000/api/v1 \
-LEDGER_API_KEY=dev-key \
-uv run --with 'mcp[cli]' --with httpx mcp dev mcp_server/server.py
+uv run --script mcp_server/check_server.py
 ```
 
-`mcp dev` opens the MCP Inspector so you can invoke each tool by hand.
+To use a local dev server, set `LEDGER_API_BASE_URL=http://127.0.0.1:8000/api/v1`
+and give both sides the same key. Plain `http://` is only accepted for local
+addresses.
+
+After changing the dependencies at the top of either script, refresh its lockfile:
+
+```bash
+uv lock --script mcp_server/server.py
+```

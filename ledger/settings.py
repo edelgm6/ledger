@@ -98,6 +98,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
+        "api.rest_api.permissions.ReadOnlyKeyPermission",
     ],
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
@@ -107,8 +108,11 @@ REST_FRAMEWORK = {
     ],
 }
 
-# API Key for REST API authentication
+# API Key for REST API authentication (read and write)
 LEDGER_API_KEY = os.environ.get("LEDGER_API_KEY")
+# Read-only keys as "name:key,name:key", one per person or computer so each can
+# be revoked alone. Keys must be at least 32 characters.
+LEDGER_READ_API_KEYS = os.environ.get("LEDGER_READ_API_KEYS", "")
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

@@ -35,6 +35,9 @@ def serialize_balance(balance: Balance) -> Dict[str, Any]:
     """One account's balance line (works for real or synthetic accounts)."""
     account = balance.account
     return {
+        # Null for the synthetic rows (e.g. retained earnings), which have no
+        # stored account to drill into.
+        "account_id": account.pk,
         "account": account.name,
         "account_type": account.type,
         "sub_type": account.sub_type,
