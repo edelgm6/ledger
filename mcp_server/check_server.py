@@ -16,11 +16,19 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import get_default_environment, stdio_client
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EXPECTED_TOOLS = {
+READ_TOOLS = {
     "get_income_statement", "get_balance_sheet", "get_cash_flow",
     "spending_by_entity", "get_trend", "account_detail", "entity_detail",
     "list_transactions", "list_accounts", "list_entities",
     "describe_data", "query_data", "aggregate_data",
+    "preview_retag", "preview_rule_changes",
+}
+# Tools that write, and whether each is marked destructive.
+WRITE_TOOLS = {
+    "create_account": False,
+    "apply_retag": True,
+    "revert_retag": True,
+    "apply_rule_changes": True,
 }
 
 
@@ -40,14 +48,19 @@ async def main() -> None:
             await session.initialize()
             tools = (await session.list_tools()).tools
             names = {tool.name for tool in tools}
-            assert names == EXPECTED_TOOLS, names ^ EXPECTED_TOOLS
+            expected = READ_TOOLS | WRITE_TOOLS.keys()
+            assert names == expected, names ^ expected
             for tool in tools:
-                assert tool.annotations and tool.annotations.read_only_hint, tool.name
+                hints = tool.annotations
+                assert hints, tool.name
+                assert hints.read_only_hint is (tool.name in READ_TOOLS), tool.name
+                if tool.name in WRITE_TOOLS:
+                    assert hints.destructive_hint is WRITE_TOOLS[tool.name], tool.name
 
             result = await session.call_tool("describe_data", {})
             assert result.is_error, "a failed call must be reported as an error"
             assert "https://" in result.content[0].text, result.content
-    print(f"OK: {len(names)} read-only tools")
+    print(f"OK: {len(READ_TOOLS)} read-only and {len(WRITE_TOOLS)} write tools")
 
 
 asyncio.run(main())
