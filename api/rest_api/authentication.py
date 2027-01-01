@@ -22,9 +22,9 @@ class APIKeyUser:
     is_authenticated = True
     is_active = True
 
-    def __init__(self, name: str = "", read_only: bool = False):
+    def __init__(self, name: str = "", limited: bool = False):
         self.name = name
-        self.read_only = read_only
+        self.limited = limited
 
     def __str__(self):
         return f"APIKeyUser({self.name})" if self.name else "APIKeyUser"
@@ -79,7 +79,8 @@ class APIKeyAuthentication(authentication.BaseAuthentication):
     Authenticates requests with an `Authorization: Api-Key <key>` header.
 
     ``LEDGER_API_KEY`` grants full access. Keys in ``LEDGER_READ_API_KEYS`` are
-    marked read-only, which ``ReadOnlyKeyPermission`` enforces.
+    marked limited: they read everything, and ``LimitedKeyPermission`` lets them
+    write only to views that opt in.
 
     Returns None when the header is absent (allows composing with other auth classes).
     Raises AuthenticationFailed when the header is present but the key is invalid,
@@ -123,7 +124,7 @@ class APIKeyAuthentication(authentication.BaseAuthentication):
             return APIKeyUser()
         for name, key in read_keys:
             if _keys_match(candidate, key):
-                return APIKeyUser(name=name, read_only=True)
+                return APIKeyUser(name=name, limited=True)
         return None
 
     @staticmethod

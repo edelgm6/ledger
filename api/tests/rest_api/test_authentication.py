@@ -89,7 +89,7 @@ class ReadKeyTest(APIKeyTestCase):
         self.assertEqual(self._get(READ_KEY), 200)
         self.assertEqual(self._get(OTHER_READ_KEY), 200)
 
-    def test_read_key_cannot_write(self):
+    def test_read_key_cannot_create_journal_entries(self):
         self.assertEqual(self._post(READ_KEY), 403)
 
     def test_full_key_still_reads_and_writes(self):

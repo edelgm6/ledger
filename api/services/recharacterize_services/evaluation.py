@@ -21,7 +21,7 @@ from .constants import (
     VALID_ENTRY_TYPES,
 )
 from .resolution import (
-    is_swap_blocked_account,
+    account_swap_errors,
     resolve_account,
     resolve_entity,
     _parse_date,
@@ -55,6 +55,7 @@ def _filter_criteria(
     entities: List[Entity],
     entity_is_empty: bool,
     entry_type: Optional[str],
+    item_ids: Optional[List[int]] = None,
 ) -> List[Dict[str, str]]:
     """A labeled, row-by-row breakdown of the filter for the preview panel."""
     rows: List[Dict[str, str]] = []
@@ -74,6 +75,8 @@ def _filter_criteria(
         rows.append({"label": "Current entity", "value": "— none —"})
     if entry_type:
         rows.append({"label": "Type", "value": f"{entry_type}s only"})
+    if item_ids is not None:
+        rows.append({"label": "Selected items", "value": str(len(item_ids))})
     return rows
 
 
@@ -113,6 +116,10 @@ def _evaluate_operation(operation: Dict[str, Any]) -> EvaluatedOperation:
         if entry_type not in VALID_ENTRY_TYPES:
             entry_type = None
 
+    # Only the API sends this. None means no such filter; an empty list matches
+    # nothing, so it can never widen to the whole account.
+    item_ids = filter_data.get("item_ids")
+
     result.criteria = _filter_criteria(
         description,
         date_from,
@@ -121,6 +128,7 @@ def _evaluate_operation(operation: Dict[str, Any]) -> EvaluatedOperation:
         filter_entities,
         entity_is_empty,
         entry_type,
+        item_ids,
     )
 
     # Guard against a filter that would match everything.
@@ -133,6 +141,7 @@ def _evaluate_operation(operation: Dict[str, Any]) -> EvaluatedOperation:
             filter_entities,
             entity_is_empty,
             entry_type,
+            item_ids,
         ]
     )
     if not has_any_filter:
@@ -186,29 +195,7 @@ def _evaluate_operation(operation: Dict[str, Any]) -> EvaluatedOperation:
         )
         # Account-swap guardrails.
         if filter_account and to_account:
-            if filter_account == to_account:
-                result.errors.append("The FROM and TO accounts are the same.")
-            if is_swap_blocked_account(filter_account):
-                result.errors.append(
-                    f"\"{filter_account.name}\" is a system-managed account and "
-                    "cannot be the source of an account swap."
-                )
-            if is_swap_blocked_account(to_account):
-                result.errors.append(
-                    f"\"{to_account.name}\" is a system-managed account and cannot "
-                    "be the destination of an account swap."
-                )
-            if (
-                filter_account.type != to_account.type
-                or filter_account.sub_type != to_account.sub_type
-            ):
-                result.errors.append(
-                    f"\"{filter_account.name}\" ({filter_account.get_type_display()}/"
-                    f"{filter_account.get_sub_type_display()}) and "
-                    f"\"{to_account.name}\" ({to_account.get_type_display()}/"
-                    f"{to_account.get_sub_type_display()}) have different "
-                    "type/sub-type, so the swap would change the statements."
-                )
+            result.errors.extend(account_swap_errors(filter_account, to_account))
     else:
         result.errors.append(f"Unknown action '{result.action_kind}'.")
 
@@ -224,6 +211,7 @@ def _evaluate_operation(operation: Dict[str, Any]) -> EvaluatedOperation:
         entities=filter_entities,
         entity_is_empty=entity_is_empty,
         entry_type=entry_type,
+        item_ids=item_ids,
     )
 
     result.queryset = queryset

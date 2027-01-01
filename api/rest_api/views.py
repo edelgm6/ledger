@@ -7,16 +7,19 @@ from rest_framework.views import APIView
 
 logger = logging.getLogger(__name__)
 
+from api.forms import AccountForm
 from api.models import Account, Entity, Transaction
 from api.rest_api.data_views import int_param
 from api.rest_api.report_views import parse_date_param
 from api.rest_api.serializers import (
+    AccountCreateSerializer,
     AccountSerializer,
     BulkJournalEntryInputSerializer,
     EntitySerializer,
     JournalEntryInputSerializer,
     TransactionSerializer,
 )
+from api.services.account_services import save_account
 from api.services.data_query_services import DEFAULT_LIMIT, MAX_LIMIT
 from api.services.rest_api_services import (
     bulk_create_journal_entries,
@@ -84,7 +87,12 @@ class TransactionListView(APIView):
 
 
 class AccountListView(APIView):
-    """GET /api/v1/accounts/ — list accounts with optional filters."""
+    """GET /api/v1/accounts/ — list accounts with optional filters.
+
+    POST creates an account. It starts empty, so it can't affect the books.
+    """
+
+    limited_keys_can_write = True
 
     def get(self, request):
         queryset = Account.objects.select_related("entity").order_by("name")
@@ -100,6 +108,26 @@ class AccountListView(APIView):
         serializer = AccountSerializer(queryset, many=True)
         return Response(
             {"count": len(serializer.data), "accounts": serializer.data}
+        )
+
+    def post(self, request):
+        serializer = AccountCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        form = AccountForm(
+            data={**data, "type": Account.type_for_sub_type(data["sub_type"])}
+        )
+        if not form.is_valid():
+            raise ValidationError(form.errors.get_json_data())
+
+        result = save_account(form.cleaned_data)
+        if not result.success:
+            return Response(
+                {"error": result.error}, status=status.HTTP_400_BAD_REQUEST
+            )
+        return Response(
+            AccountSerializer(result.account).data, status=status.HTTP_201_CREATED
         )
 
 
