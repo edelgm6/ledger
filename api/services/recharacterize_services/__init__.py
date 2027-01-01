@@ -49,6 +49,7 @@ from .preview import (
     preview_plan,
 )
 from .resolution import (
+    account_swap_errors,
     is_swap_blocked_account,
     resolve_account,
     resolve_entity,
@@ -67,6 +68,7 @@ __all__ = [
     "SWAP_BLOCKED_SYSTEM_ROLES",
     "VALID_ENTRY_TYPES",
     # resolution
+    "account_swap_errors",
     "is_swap_blocked_account",
     "resolve_account",
     "resolve_entity",

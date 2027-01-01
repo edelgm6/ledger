@@ -874,6 +874,7 @@ class JournalEntryItemQuerySet(models.QuerySet):
         entities=None,
         entity_is_empty=None,
         entry_type=None,
+        item_ids=None,
     ):
         """Selects the universe of journal entry items to recharacterize.
 
@@ -882,7 +883,8 @@ class JournalEntryItemQuerySet(models.QuerySet):
         parent transaction's description; ``date_from``/``date_to`` bound the
         journal entry date; ``accounts``/``entities`` (lists) match the item's own
         account/entity (any of them); ``entity_is_empty`` matches items with no
-        entity; ``entry_type`` is "debit" or "credit".
+        entity; ``entry_type`` is "debit" or "credit"; ``item_ids`` keeps only
+        those items, and an empty list matches none.
         """
         queryset = self
         if description:
@@ -901,6 +903,8 @@ class JournalEntryItemQuerySet(models.QuerySet):
             queryset = queryset.filter(entity__isnull=True)
         if entry_type:
             queryset = queryset.filter(type=entry_type)
+        if item_ids is not None:
+            queryset = queryset.filter(pk__in=item_ids)
         return queryset.select_related(
             "account", "entity", "journal_entry__transaction"
         ).order_by("journal_entry__date", "pk")

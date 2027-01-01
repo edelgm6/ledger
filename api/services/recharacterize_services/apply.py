@@ -114,7 +114,12 @@ def apply_operation(operations: List[Dict[str, Any]], op_index: int) -> ApplyRes
     # Materialize the matched items once: the snapshot feeds both the recorded
     # before-state and the update below, which targets those exact pks rather
     # than re-running the criteria filter a second time.
-    snapshot = list(evaluation.queryset.values("pk", "account_id", "entity_id"))
+    # The rows stay locked until commit, so the recorded before-state is the one
+    # the update replaces. (SQLite has no row locks and ignores this.)
+    snapshot = [
+        {"pk": item.pk, "account_id": item.account_id, "entity_id": item.entity_id}
+        for item in evaluation.queryset.select_for_update(of=("self",))
+    ]
     change = _record_change(evaluation, snapshot)
     matched = JournalEntryItem.objects.filter(pk__in=[row["pk"] for row in snapshot])
 

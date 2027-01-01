@@ -24,6 +24,35 @@ def is_swap_blocked_account(account: Account) -> bool:
     )
 
 
+def account_swap_errors(from_account: Account, to_account: Account) -> List[str]:
+    """Why moving postings from one account to the other isn't allowed, if so."""
+    errors = []
+    if from_account == to_account:
+        errors.append("The FROM and TO accounts are the same.")
+    if is_swap_blocked_account(from_account):
+        errors.append(
+            f"\"{from_account.name}\" is a system-managed account and "
+            "cannot be the source of an account swap."
+        )
+    if is_swap_blocked_account(to_account):
+        errors.append(
+            f"\"{to_account.name}\" is a system-managed account and cannot "
+            "be the destination of an account swap."
+        )
+    if (
+        from_account.type != to_account.type
+        or from_account.sub_type != to_account.sub_type
+    ):
+        errors.append(
+            f"\"{from_account.name}\" ({from_account.get_type_display()}/"
+            f"{from_account.get_sub_type_display()}) and "
+            f"\"{to_account.name}\" ({to_account.get_type_display()}/"
+            f"{to_account.get_sub_type_display()}) have different "
+            "type/sub-type, so the swap would change the statements."
+        )
+    return errors
+
+
 def _is_mutation(action_kind: Optional[str]) -> bool:
     """True when the action changes the ledger (vs. a view-only inspection)."""
     return action_kind in MUTATING_ACTIONS
