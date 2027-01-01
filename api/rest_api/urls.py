@@ -1,5 +1,12 @@
 from django.urls import path
 
+from api.rest_api.change_views import (
+    RetagApplyView,
+    RetagPreviewView,
+    RetagRevertView,
+    RuleChangeApplyView,
+    RuleChangePreviewView,
+)
 from api.rest_api.data_views import (
     DataAggregateView,
     DataDescribeView,
@@ -28,6 +35,20 @@ urlpatterns = [
     path("accounts/", AccountListView.as_view(), name="accounts"),
     path("entities/", EntityListView.as_view(), name="entities"),
     path("journal-entries/", JournalEntryCreateView.as_view(), name="journal-entries"),
+    # Reviewed changes: preview, then apply with the preview's fingerprint.
+    path("retags/preview/", RetagPreviewView.as_view(), name="retags-preview"),
+    path("retags/", RetagApplyView.as_view(), name="retags"),
+    path(
+        "retags/<int:change_id>/revert/",
+        RetagRevertView.as_view(),
+        name="retags-revert",
+    ),
+    path(
+        "rule-changes/preview/",
+        RuleChangePreviewView.as_view(),
+        name="rule-changes-preview",
+    ),
+    path("rule-changes/", RuleChangeApplyView.as_view(), name="rule-changes"),
     # Read-only reporting endpoints (wrap the statement engine).
     path("reports/income/", IncomeReportView.as_view(), name="reports-income"),
     path(

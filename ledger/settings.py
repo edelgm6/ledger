@@ -98,7 +98,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
-        "api.rest_api.permissions.ReadOnlyKeyPermission",
+        "api.rest_api.permissions.LimitedKeyPermission",
     ],
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
@@ -110,8 +110,10 @@ REST_FRAMEWORK = {
 
 # API Key for REST API authentication (read and write)
 LEDGER_API_KEY = os.environ.get("LEDGER_API_KEY")
-# Read-only keys as "name:key,name:key", one per person or computer so each can
-# be revoked alone. Keys must be at least 32 characters.
+# Limited keys as "name:key,name:key", one per person or computer so each can be
+# revoked alone. Keys must be at least 32 characters. Despite the setting's name,
+# they can also write to views that set limited_keys_can_write (see
+# api/rest_api/permissions.py); everything else is read-only to them.
 LEDGER_READ_API_KEYS = os.environ.get("LEDGER_READ_API_KEYS", "")
 
 MIDDLEWARE = [
